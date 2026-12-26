@@ -16,7 +16,7 @@ Open your case, the buds connect to the laptop, and a dark rounded popup slides 
 
 | | |
 | --- | --- |
-| 🫧 **AirPods-style popup** | A dark, glossy rounded card with a small shadow. When the earbuds connect it scales in with a soft bounce, slides down and fades in at the top centre of your main screen. |
+| 🫧 **AirPods-style popup** | A dark **frosted liquid-glass** card: Windows 11 blurs the desktop behind it (acrylic) and rounds the corners. Soft light sheen, a bright glass rim and a soft red glow under the active mode. When the earbuds connect it scales in with a soft bounce, slides down and fades in at the top centre of your main screen. On Windows 10 the card is plain translucent glass. |
 | 🔋 **Battery rings** | Three animated ring gauges: Left, Right and Case. Rings fill up smoothly. Low battery (20% or less) turns red, charging turns green with a **Charging** label. The case shows `--` until the buds are back in it. |
 | 🎚 **Noise modes** | One click on **ANC**, **Transparency** or **Off**. A red pill slides to the active mode. Changes made from the buds themselves show up too. |
 | ⏳ **Auto hide, hover to pause** | The popup hides itself after 6.5 seconds with a quick fade out. Keep the mouse over it and it stays. |
@@ -76,7 +76,7 @@ Nothing and CMF earbuds expose a Bluetooth serial service (RFCOMM, UUID `aeac4a0
 - Battery read `0xC007`; the buds also push changes on `0xE001`.
 - The widget asks Windows for the channel over SDP by service UUID (no fixed channel number), then keeps one link open while the buds are connected.
 
-`transport.rs` calls Windows directly (`bthprops.cpl` loaded at run time to list paired devices, `ws2_32` to connect). `protocol.rs` holds the framing and parsing. `worker.rs` is the Bluetooth thread. `ui.rs` draws the popup with `eframe` / `egui` and a transparent, always-on-top window. `tray.rs` is the tray icon and menu, `startup.rs` is the "Start with Windows" registry value.
+`transport.rs` calls Windows directly (`bthprops.cpl` loaded at run time to list paired devices, `ws2_32` to connect). `protocol.rs` holds the framing and parsing. `worker.rs` is the Bluetooth thread. `ui.rs` draws the popup with `eframe` / `egui` and a transparent, always-on-top window. `glass.rs` asks Windows for the acrylic blur behind the popup and for rounded window corners. `tray.rs` is the tray icon and menu, `startup.rs` is the "Start with Windows" registry value.
 
 ## ✦ Project structure
 
@@ -87,6 +87,7 @@ buds-widget-for-nothing/
 ├── src/
 │   ├── main.rs            entry point, single instance, --probe, --show, --address
 │   ├── ui.rs              the animated popup widget (eframe App)
+│   ├── glass.rs           frosted-glass backdrop (acrylic blur, rounded corners)
 │   ├── tray.rs            tray icon and menu
 │   ├── worker.rs          Bluetooth worker thread
 │   ├── transport.rs       Windows Bluetooth device list + SPP link

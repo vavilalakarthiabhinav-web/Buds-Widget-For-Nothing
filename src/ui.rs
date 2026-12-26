@@ -1,5 +1,7 @@
-//! The popup widget: a dark rounded card that slides and scales in at the top
-//! of the primary screen when the earbuds connect.
+//! The popup widget: a frosted liquid-glass card that slides and scales in at
+//! the top of the primary screen when the earbuds connect. Windows blurs the
+//! desktop behind the window (see `glass.rs`); the card paints a translucent
+//! tint, light sheen and borders on top of that blur.
 //!
 //! Everything is painted by hand with `egui::Painter` so the layout stays
 //! pixel-stable while the card scales and fades.
@@ -19,29 +21,33 @@ use crate::startup;
 use crate::tray::{Tray, UiEvent};
 use crate::worker::{self, Command, Event, WorkerHandle};
 
-pub const MARGIN: f32 = 18.0;
 const CARD_W: f32 = 428.0;
 const CARD_H: f32 = 332.0;
-pub const WIN_W: f32 = CARD_W + 2.0 * MARGIN;
-pub const WIN_H: f32 = CARD_H + 2.0 * MARGIN;
+/// The window is exactly the card: Windows rounds its corners and blurs the
+/// desktop behind it.
+pub const WIN_W: f32 = CARD_W;
+pub const WIN_H: f32 = CARD_H;
 
 const OPEN_TIME: f32 = 0.62;
 const CLOSE_TIME: f32 = 0.26;
 const SHOW_TIME: f32 = 6.5;
-const TOP_OFFSET: f32 = 34.0;
+const TOP_OFFSET: f32 = 42.0;
 
-const COL_CARD_TOP: Color32 = Color32::from_rgb(34, 36, 43);
-const COL_CARD_BOTTOM: Color32 = Color32::from_rgb(15, 16, 19);
+// Glass body: translucent, so the blurred desktop shows through.
+const GLASS_TOP: Color32 = Color32::from_rgba_premultiplied(32, 36, 46, 82);
+const GLASS_MID: Color32 = Color32::from_rgba_premultiplied(18, 20, 26, 74);
+const GLASS_BOTTOM: Color32 = Color32::from_rgba_premultiplied(5, 6, 9, 112);
+const COL_WHITE: Color32 = Color32::from_rgb(255, 255, 255);
 const COL_ACCENT: Color32 = Color32::from_rgb(226, 32, 40);
 const COL_GREEN: Color32 = Color32::from_rgb(48, 209, 88);
 const COL_RED: Color32 = Color32::from_rgb(255, 69, 58);
 const COL_AMBER: Color32 = Color32::from_rgb(255, 179, 64);
-const COL_TRACK: Color32 = Color32::from_rgb(48, 50, 57);
-const COL_TEXT: Color32 = Color32::from_rgb(245, 246, 248);
-const COL_DIM: Color32 = Color32::from_rgb(150, 153, 162);
-const COL_FAINT: Color32 = Color32::from_rgb(110, 113, 122);
-const COL_PILL: Color32 = Color32::from_rgb(36, 38, 44);
-const COL_SUNKEN: Color32 = Color32::from_rgb(11, 12, 14);
+const COL_TRACK: Color32 = Color32::from_rgba_premultiplied(44, 44, 44, 44);
+const COL_TEXT: Color32 = Color32::from_rgb(248, 249, 251);
+const COL_DIM: Color32 = Color32::from_rgb(196, 199, 208);
+const COL_FAINT: Color32 = Color32::from_rgb(156, 160, 172);
+const COL_PILL: Color32 = Color32::from_rgba_premultiplied(36, 36, 36, 36);
+const COL_SUNKEN: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 72);
 
 // Card layout, in card space (0..CARD_W, 0..CARD_H).
 const HEADER_Y: f32 = 38.0;
@@ -107,8 +113,6 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 }
 
 /// Fill a rounded rectangle with a top-to-bottom colour gradient.
-/// A triangle fan around the centre keeps the corners smooth because linear
-/// colour interpolation in y gives the exact same gradient everywhere.
 fn gradient_rounded_rect(
     painter: &egui::Painter,
     rect: Rect,
@@ -116,6 +120,33 @@ fn gradient_rounded_rect(
     top: Color32,
     bottom: Color32,
 ) {
+    gradient_rounded_rect_stops(painter, rect, radius, &[(0.0, top), (1.0, bottom)]);
+}
+
+/// Same as [`gradient_rounded_rect`], with several colour stops (0..1 in y).
+/// A triangle fan around the centre keeps the corners smooth because linear
+/// colour interpolation in y gives the exact same gradient everywhere.
+fn gradient_rounded_rect_stops(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    stops: &[(f32, Color32)],
+) {
+    let color_at = |t: f32| -> Color32 {
+        let t = t.clamp(0.0, 1.0);
+        let mut i = 0;
+        while i + 2 < stops.len() && t > stops[i + 1].0 {
+            i += 1;
+        }
+        let (t0, c0) = stops[i];
+        let (t1, c1) = stops[(i + 1).min(stops.len() - 1)];
+        let f = if (t1 - t0).abs() < 1e-6 {
+            0.0
+        } else {
+            (t - t0) / (t1 - t0)
+        };
+        mix(c0, c1, f)
+    };
     let r = radius.min(rect.width() / 2.0).min(rect.height() / 2.0);
     let corners = [
         (Pos2::new(rect.left() + r, rect.top() + r), 180.0_f32),
@@ -131,10 +162,12 @@ fn gradient_rounded_rect(
         }
     }
     let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(rect.center(), mix(top, bottom, 0.5));
+    mesh.colored_vertex(
+        rect.center(),
+        color_at((rect.center().y - rect.top()) / rect.height()),
+    );
     for p in &points {
-        let t = (p.y - rect.top()) / rect.height();
-        mesh.colored_vertex(*p, mix(top, bottom, t));
+        mesh.colored_vertex(*p, color_at((p.y - rect.top()) / rect.height()));
     }
     let n = points.len() as u32;
     for i in 0..n {
@@ -207,6 +240,7 @@ pub struct BudsApp {
     mode_pos: f32,
 
     phase: Phase,
+    pending_show: bool,
     view_scale: f32,
     view_dy: f32,
     view_alpha: f32,
@@ -247,11 +281,8 @@ impl BudsApp {
             shown_right: None,
             shown_case: None,
             mode_pos: 0.0,
-            phase: if show_now {
-                Phase::Opening(Instant::now())
-            } else {
-                Phase::Hidden
-            },
+            phase: Phase::Hidden,
+            pending_show: show_now,
             view_scale: 0.86,
             view_dy: -18.0,
             view_alpha: 0.0,
@@ -274,6 +305,7 @@ impl BudsApp {
         let x = ((monitor_w - WIN_W) / 2.0).max(0.0);
         ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(Pos2::new(x, TOP_OFFSET)));
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        crate::glass::apply();
         let _ = self.commands.send(Command::Refresh);
         self.phase = Phase::Opening(Instant::now());
         self.view_alpha = 0.0;
@@ -419,32 +451,56 @@ impl BudsApp {
         };
         let alpha = self.view_alpha;
 
-        // Soft layered shadow.
-        for i in 0..5 {
-            let grow = 2.0 + i as f32 * 2.2;
-            let a = (alpha * (0.075 - i as f32 * 0.011)).max(0.0);
-            let rect = xf.rect(-grow, -grow + 5.0, CARD_W + grow, CARD_H + grow + 5.0);
-            painter.rect_filled(
-                rect,
-                CornerRadius::same(xf.r(26.0 + grow).round() as u8),
-                Color32::from_rgba_unmultiplied(0, 0, 0, (a * 255.0).round() as u8),
-            );
-        }
-
-        // Card body with a smooth gloss gradient, then the border.
+        // Glass body: a translucent tint over the blurred desktop.
         let card = xf.rect(0.0, 0.0, CARD_W, CARD_H);
-        let radius = CornerRadius::same(xf.r(26.0).round() as u8);
-        gradient_rounded_rect(
+        let r = xf.r(26.0);
+        let radius = CornerRadius::same(r.round() as u8);
+        gradient_rounded_rect_stops(
             &painter,
             card,
-            xf.r(26.0),
-            fade(COL_CARD_TOP, alpha),
-            fade(COL_CARD_BOTTOM, alpha),
+            r,
+            &[
+                (0.0, fade(GLASS_TOP, alpha)),
+                (0.46, fade(GLASS_MID, alpha)),
+                (1.0, fade(GLASS_BOTTOM, alpha)),
+            ],
         );
+
+        // Light sheen on the top half, like light on a glass edge.
+        let sheen = xf.rect(0.0, 0.0, CARD_W, CARD_H * 0.46);
+        gradient_rounded_rect_stops(
+            &painter,
+            sheen,
+            r,
+            &[
+                (0.0, fade(COL_WHITE, alpha * 0.13)),
+                (1.0, fade(COL_WHITE, alpha * 0.0)),
+            ],
+        );
+        // Soft bounce light at the bottom rim.
+        let bounce = xf.rect(0.0, CARD_H * 0.70, CARD_W, CARD_H);
+        gradient_rounded_rect_stops(
+            &painter,
+            bounce,
+            r,
+            &[
+                (0.0, fade(COL_WHITE, alpha * 0.0)),
+                (1.0, fade(COL_WHITE, alpha * 0.06)),
+            ],
+        );
+
+        // Bright glass rim, plus a faint inner rim for depth.
         painter.rect_stroke(
             card,
             radius,
-            Stroke::new(1.0, fade(Color32::WHITE, alpha * 0.10)),
+            Stroke::new(1.2, fade(COL_WHITE, alpha * 0.32)),
+            StrokeKind::Inside,
+        );
+        let inner = card.shrink(xf.r(2.2));
+        painter.rect_stroke(
+            inner,
+            CornerRadius::same(xf.r(23.8).round() as u8),
+            Stroke::new(1.0, fade(COL_WHITE, alpha * 0.08)),
             StrokeKind::Inside,
         );
 
@@ -507,7 +563,7 @@ impl BudsApp {
         // Divider.
         painter.line_segment(
             [xf.pt(40.0, DIVIDER_Y), xf.pt(CARD_W - 40.0, DIVIDER_Y)],
-            Stroke::new(1.0, fade(Color32::WHITE, alpha * 0.07)),
+            Stroke::new(1.0, fade(COL_WHITE, alpha * 0.13)),
         );
 
         // Segmented noise control.
@@ -517,7 +573,7 @@ impl BudsApp {
         painter.rect_stroke(
             seg,
             seg_radius,
-            Stroke::new(1.0, fade(Color32::WHITE, alpha * 0.07)),
+            Stroke::new(1.0, fade(COL_WHITE, alpha * 0.13)),
             StrokeKind::Inside,
         );
         let inner_x0 = SEG_X + 4.0;
@@ -527,10 +583,20 @@ impl BudsApp {
         if self.mode.is_some() {
             let ix0 = inner_x0 + self.mode_pos * item_w;
             let indicator = xf.rect(ix0, SEG_Y + 4.0, ix0 + item_w, SEG_Y + SEG_H - 4.0);
-            painter.rect_filled(
+            // Soft red glow under the active pill.
+            for (grow, a) in [(xf.r(5.0), 0.10_f32), (xf.r(2.5), 0.16)] {
+                painter.rect_filled(
+                    indicator.expand(grow),
+                    CornerRadius::same(xf.r(inner_h / 2.0 + grow).round() as u8),
+                    Color32::from_rgba_unmultiplied(226, 32, 40, (alpha * a * 255.0) as u8),
+                );
+            }
+            gradient_rounded_rect(
+                &painter,
                 indicator,
-                CornerRadius::same(xf.r(inner_h / 2.0).round() as u8),
-                fade(COL_ACCENT, alpha),
+                xf.r(inner_h / 2.0),
+                fade(Color32::from_rgb(246, 66, 74), alpha),
+                fade(Color32::from_rgb(204, 24, 34), alpha),
             );
         }
         for (i, mode) in MODES.into_iter().enumerate() {
@@ -602,6 +668,11 @@ impl BudsApp {
             center,
             radius,
             Stroke::new(thick, fade(COL_TRACK, alpha)),
+        );
+        painter.circle_stroke(
+            center,
+            radius,
+            Stroke::new(1.0, fade(COL_WHITE, alpha * 0.10)),
         );
 
         let Some(value) = value else {
@@ -682,6 +753,11 @@ impl eframe::App for BudsApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.pending_show {
+            self.pending_show = false;
+            self.show(ctx);
+        }
+
         let now = Instant::now();
         let dt = now.duration_since(self.last_tick).as_secs_f32().clamp(0.0, 0.1);
         self.last_tick = now;
