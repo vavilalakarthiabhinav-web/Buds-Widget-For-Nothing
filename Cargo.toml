@@ -1,0 +1,26 @@
+[package]
+name = "buds-widget-for-nothing"
+version = "0.2.0"
+edition = "2021"
+description = "AirPods-style animated widget for Nothing / CMF earbuds on Windows"
+license = "MIT"
+
+[[bin]]
+name = "buds-widget-for-nothing"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+tray-icon = "0.29"
+image = { version = "0.25", default-features = false, features = ["png"] }
+winreg = "0.56"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
