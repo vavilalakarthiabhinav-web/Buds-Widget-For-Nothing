@@ -1,7 +1,7 @@
 # ︎ Buds Widget for Nothing
 
 **An AirPods-style animated widget for CMF / Nothing earbuds on Windows, written in Rust.**
-Open your case, the buds connect to the laptop, and a dark rounded popup slides down at the top of your screen. It shows the battery of both buds and the case, and the three noise modes: Noise Cancelling, Transparency and Off. After a few seconds it fades away. The widget stays in the tray and runs all the time.
+Open your case, the buds connect to the laptop, and a frosted liquid-glass flyout slides up above the bottom-right taskbar corner. It shows battery for both buds and the case, noise modes, ANC level, Ultra Bass, Equalizer, Low Lag Mode and Dual Connection. After a few seconds it fades away. The widget stays in the tray and runs all the time.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-000000?style=flat-square&logo=windows&logoColor=white)](#)
 [![Rust](https://img.shields.io/badge/rust-1.80%2B-000000?style=flat-square&logo=rust&logoColor=white)](#)
@@ -20,7 +20,7 @@ Open your case, the buds connect to the laptop, and a dark rounded popup slides 
 | 🔋 **Battery rings** | Three animated ring gauges: Left, Right and Case. Rings fill up smoothly. Low battery (20% or less) turns red, charging turns green with a **Charging** label. The case shows `--` until the buds are back in it. |
 | 🎚 **Noise modes** | One click on **ANC**, **Transparency** or **Off**. A red pill slides to the active mode. Changes made from the buds themselves show up too. |
 | ⏳ **Auto hide, hover to pause** | The popup hides itself after 6.5 seconds with a quick fade out. Keep the mouse over it and it stays. |
-| 🖥 **Tray icon** | Lives in the system tray. Left click shows the popup. Right click opens the menu: show popup, refresh battery, start with Windows, quit. The tooltip shows the battery. |
+| 🖥 **Tray icon** | Lives in the system tray. Left click shows the popup. Right click opens the menu: Open Controls, Start with Windows, Quit. Left click toggles the flyout. The tooltip shows the battery. |
 | 🚀 **Start with Windows** | On first run the widget adds itself to Windows startup. You can turn it off in the tray menu. No admin rights needed. |
 | 📡 **No phone, no account, no cloud** | It talks to the earbuds directly over Bluetooth. It does not need the internet. |
 
@@ -73,6 +73,11 @@ Nothing and CMF earbuds expose a Bluetooth serial service (RFCOMM, UUID `aeac4a0
 
 - Frames are `0x55 | 60 01 | command (2) | length | 00 | op id | payload | CRC-16`.
 - Noise mode read `0xC01E`, write `0xF00F` with `[0x01, mode, 0x00]`; mode `0x01` = Noise Cancelling, `0x07` = Transparency, `0x05` = Off.
+- ANC level read `0xC04C`, write `0xF03C` (High / Mid / Low / Adaptive; Nothing Ear models only; CMF Buds 2a has one level).
+- Ultra Bass read `0xC04E`, write `0xF051` with `[enabled, level * 2]`.
+- Equalizer: Nothing presets read `0xC01F` / write `0xF010`; CMF presets read `0xC050` / write `0xF01D`.
+- Low Lag Mode read `0xC041`, write `0xF040` (`[1, 0]` on, `[2, 0]` off).
+- Dual Connection read `0xC027`, write `0xF01A`.
 - Battery read `0xC007`; the buds also push changes on `0xE001`.
 - The widget asks Windows for the channel over SDP by service UUID (no fixed channel number), then keeps one link open while the buds are connected.
 
@@ -86,8 +91,9 @@ buds-widget-for-nothing/
 ├── build.rs               embeds the icon and version info into the exe
 ├── src/
 │   ├── main.rs            entry point, single instance, --probe, --show, --address
-│   ├── ui.rs              the animated popup widget (eframe App)
+│   ├── ui.rs              the animated flyout (eframe App)
 │   ├── glass.rs           frosted-glass backdrop (acrylic blur, rounded corners)
+│   ├── win.rs             Win32 helpers: work area, cursor, single instance
 │   ├── tray.rs            tray icon and menu
 │   ├── worker.rs          Bluetooth worker thread
 │   ├── transport.rs       Windows Bluetooth device list + SPP link
@@ -97,7 +103,8 @@ buds-widget-for-nothing/
 ├── assets/
 │   ├── icon.ico
 │   ├── icon.png
-│   └── screenshot.png
+│   ├── screenshot.png
+│   └── fonts/            Silkscreen dot-matrix font (SIL Open Font License)
 ├── LICENSE
 └── README.md
 ```
@@ -109,6 +116,7 @@ buds-widget-for-nothing/
 - The popup appears when the buds connect to Windows. It cannot see the case opening itself; it reacts to the Bluetooth connection.
 - Windows may reconnect the buds a few seconds after you open the case. The popup shows on that connection.
 - No admin rights, no drivers, no background service. Close it from the tray menu with **Quit**.
+- A Desktop shortcut (`.lnk`) is created on first run; launching it while the widget runs focuses the existing instance instead of starting a duplicate.
 
 ## ✦ Credits
 

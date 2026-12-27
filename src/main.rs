@@ -7,26 +7,11 @@ mod startup;
 mod transport;
 mod tray;
 mod ui;
+mod win;
 mod worker;
 
-use std::ffi::c_void;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
-
-#[link(name = "kernel32")]
-extern "system" {
-    fn CreateMutexW(attrs: *mut c_void, owner: i32, name: *const u16) -> *mut c_void;
-    fn GetLastError() -> u32;
-}
-
-/// True when this is the only copy of the widget that is running.
-fn single_instance() -> bool {
-    let name: Vec<u16> = "Local\\BudsWidgetForNothing\0".encode_utf16().collect();
-    let handle = unsafe { CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr()) };
-    let err = unsafe { GetLastError() };
-    // ERROR_ALREADY_EXISTS = 183. The handle is kept for the process lifetime.
-    !handle.is_null() && err != 183
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -43,9 +28,11 @@ fn main() {
         }
     }
 
-    if !single_instance() {
+    // Only one copy runs. A second launch (for example the Desktop shortcut)
+    // wakes the first copy and makes it show the flyout, then exits.
+    let Some(show_event) = win::claim_single_instance() else {
         return;
-    }
+    };
 
     if !cfg!(debug_assertions) {
         startup::enable_on_first_run();
@@ -63,18 +50,19 @@ fn main() {
             .with_active(false)
             .with_minimize_button(false)
             .with_maximize_button(false)
-            .with_inner_size([ui::WIN_W, ui::WIN_H])
-            .with_position([400.0, 34.0]),
+            .with_inner_size([ui::WIN_W, 428.0])
+            .with_position([900.0, 300.0]),
         centered: false,
         renderer: eframe::Renderer::Glow,
         multisampling: 0,
         ..Default::default()
     };
 
+    let show_event = Some(show_event as usize);
     let result = eframe::run_native(
         "Buds Widget for Nothing",
         options,
-        Box::new(move |cc| Ok(Box::new(ui::BudsApp::new(cc, show_now)))),
+        Box::new(move |cc| Ok(Box::new(ui::BudsApp::new(cc, show_now, show_event)))),
     );
     if let Err(err) = result {
         let _ = std::fs::write(

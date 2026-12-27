@@ -10,22 +10,22 @@ use crate::startup;
 
 #[derive(Clone, Copy, Debug)]
 pub enum UiEvent {
-    Show,
-    Refresh,
+    /// Tray left click: open the flyout, or close it when it is already open.
+    Toggle,
+    /// Desktop shortcut / second launch: open the flyout.
+    Open,
     ToggleStartup,
     Quit,
 }
 
-const ID_SHOW: &str = "show";
-const ID_REFRESH: &str = "refresh";
+const ID_OPEN: &str = "open";
 const ID_STARTUP: &str = "startup";
 const ID_QUIT: &str = "quit";
 
 pub struct Tray {
     icon: TrayIcon,
     pub startup: CheckMenuItem,
-    _show: MenuItem,
-    _refresh: MenuItem,
+    _open: MenuItem,
     _quit: MenuItem,
     _menu: Menu,
 }
@@ -33,6 +33,10 @@ pub struct Tray {
 impl Tray {
     pub fn set_tooltip(&self, text: &str) {
         let _ = self.icon.set_tooltip(Some(text));
+    }
+
+    pub fn set_startup_checked(&self, checked: bool) {
+        self.startup.set_checked(checked);
     }
 }
 
@@ -49,8 +53,7 @@ fn tray_icon() -> Option<Icon> {
 /// Create the tray icon and menu. Must run on the UI thread.
 /// `wake` is called after every event so the UI can handle it.
 pub fn create(ui_tx: Sender<UiEvent>, wake: impl Fn() + Send + Sync + 'static) -> Option<Tray> {
-    let show = MenuItem::with_id(ID_SHOW, "Show popup", true, None);
-    let refresh = MenuItem::with_id(ID_REFRESH, "Refresh battery", true, None);
+    let open = MenuItem::with_id(ID_OPEN, "Open Controls", true, None);
     let startup_item =
         CheckMenuItem::with_id(ID_STARTUP, "Start with Windows", true, startup::is_enabled(), None);
     let quit = MenuItem::with_id(ID_QUIT, "Quit", true, None);
@@ -58,8 +61,7 @@ pub fn create(ui_tx: Sender<UiEvent>, wake: impl Fn() + Send + Sync + 'static) -
 
     let menu = Menu::new();
     for item in [
-        &show as &dyn tray_icon::menu::IsMenuItem,
-        &refresh,
+        &open as &dyn tray_icon::menu::IsMenuItem,
         &sep,
         &startup_item,
         &sep,
@@ -74,8 +76,7 @@ pub fn create(ui_tx: Sender<UiEvent>, wake: impl Fn() + Send + Sync + 'static) -
         let wake = wake.clone();
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             let ui_event = match event.id.0.as_str() {
-                ID_SHOW => UiEvent::Show,
-                ID_REFRESH => UiEvent::Refresh,
+                ID_OPEN => UiEvent::Open,
                 ID_STARTUP => UiEvent::ToggleStartup,
                 ID_QUIT => UiEvent::Quit,
                 _ => return,
@@ -94,7 +95,7 @@ pub fn create(ui_tx: Sender<UiEvent>, wake: impl Fn() + Send + Sync + 'static) -
                 ..
             } = event
             {
-                let _ = tx.send(UiEvent::Show);
+                let _ = tx.send(UiEvent::Toggle);
                 wake();
             }
         }));
@@ -111,8 +112,7 @@ pub fn create(ui_tx: Sender<UiEvent>, wake: impl Fn() + Send + Sync + 'static) -
         Ok(icon) => Some(Tray {
             icon,
             startup: startup_item,
-            _show: show,
-            _refresh: refresh,
+            _open: open,
             _quit: quit,
             _menu: menu,
         }),

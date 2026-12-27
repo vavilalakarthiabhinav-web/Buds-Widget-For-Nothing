@@ -20,6 +20,24 @@ pub const CMD_READ_ANC: u16 = 0xC01E;
 pub const CMD_READ_FIRMWARE: u16 = 0xC042;
 pub const CMD_SET_ANC: u16 = 0xF00F;
 
+// Extra controls. The command table is the community one (radiance-project/ear-web,
+// FormalSnake/nothingctl, chukfinley/nada). Models differ: CMF Buds 2a (B185)
+// supports Low Lag and Dual Connection, uses the CMF EQ presets (`C050` / `F01D`),
+// and its bass level is read only. A write the firmware does not know is
+// ignored, and the read-back after the ACK shows the real state.
+pub const CMD_READ_BASS: u16 = 0xC04E;
+pub const CMD_SET_BASS: u16 = 0xF051;
+pub const CMD_READ_EQ: u16 = 0xC01F;
+pub const CMD_SET_EQ: u16 = 0xF010;
+pub const CMD_READ_EQ_CMF: u16 = 0xC050;
+pub const CMD_SET_EQ_CMF: u16 = 0xF01D;
+pub const CMD_READ_LOW_LAG: u16 = 0xC041;
+pub const CMD_SET_LOW_LAG: u16 = 0xF040;
+pub const CMD_READ_IN_EAR: u16 = 0xC00E;
+pub const CMD_SET_IN_EAR: u16 = 0xF004;
+pub const CMD_READ_DUAL: u16 = 0xC027;
+pub const CMD_SET_DUAL: u16 = 0xF01A;
+
 pub const PUSH_BATTERY: u16 = 0xE001;
 pub const PUSH_ANC: u16 = 0xE003;
 
@@ -28,6 +46,18 @@ pub const RESP_BATTERY: u16 = CMD_READ_BATTERY & 0x7FFF;
 pub const RESP_ANC: u16 = CMD_READ_ANC & 0x7FFF;
 pub const RESP_FIRMWARE: u16 = CMD_READ_FIRMWARE & 0x7FFF;
 pub const ACK_SET_ANC: u16 = CMD_SET_ANC & 0x7FFF;
+pub const RESP_BASS: u16 = CMD_READ_BASS & 0x7FFF;
+pub const ACK_SET_BASS: u16 = CMD_SET_BASS & 0x7FFF;
+pub const RESP_EQ: u16 = CMD_READ_EQ & 0x7FFF;
+pub const ACK_SET_EQ: u16 = CMD_SET_EQ & 0x7FFF;
+pub const RESP_EQ_CMF: u16 = CMD_READ_EQ_CMF & 0x7FFF;
+pub const ACK_SET_EQ_CMF: u16 = CMD_SET_EQ_CMF & 0x7FFF;
+pub const RESP_LOW_LAG: u16 = CMD_READ_LOW_LAG & 0x7FFF;
+pub const ACK_SET_LOW_LAG: u16 = CMD_SET_LOW_LAG & 0x7FFF;
+pub const RESP_IN_EAR: u16 = CMD_READ_IN_EAR & 0x7FFF;
+pub const ACK_SET_IN_EAR: u16 = CMD_SET_IN_EAR & 0x7FFF;
+pub const RESP_DUAL: u16 = CMD_READ_DUAL & 0x7FFF;
+pub const ACK_SET_DUAL: u16 = CMD_SET_DUAL & 0x7FFF;
 
 const BUD_LEFT: u8 = 0x02;
 const BUD_RIGHT: u8 = 0x03;
@@ -61,10 +91,101 @@ impl Mode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Anc => "ANC",
+            Mode::Anc => "Noise Cancellation",
             Mode::Transparency => "Transparency",
             Mode::Off => "Off",
         }
+    }
+}
+
+/// ANC strength codes (`0x01..0x04` in the ANC command). Nothing Ear models
+/// support them; CMF Buds 2a only has one ANC level (High).
+pub const ANC_LEVELS: [AncLevel; 4] = [AncLevel::High, AncLevel::Mid, AncLevel::Low, AncLevel::Adaptive];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AncLevel {
+    High,
+    Mid,
+    Low,
+    Adaptive,
+}
+
+impl AncLevel {
+    pub fn code(self) -> u8 {
+        match self {
+            AncLevel::High => 0x01,
+            AncLevel::Mid => 0x02,
+            AncLevel::Low => 0x03,
+            AncLevel::Adaptive => 0x04,
+        }
+    }
+
+    pub fn from_code(code: u8) -> Option<AncLevel> {
+        match code {
+            0x01 => Some(AncLevel::High),
+            0x02 => Some(AncLevel::Mid),
+            0x03 => Some(AncLevel::Low),
+            0x04 => Some(AncLevel::Adaptive),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AncLevel::High => "High",
+            AncLevel::Mid => "Mid",
+            AncLevel::Low => "Low",
+            AncLevel::Adaptive => "Adaptive",
+        }
+    }
+}
+
+pub const BASS_LEVELS: u8 = 5;
+
+/// Eq presets as `(wire code, label)`. Nothing Ear and CMF use different tables.
+pub const EQ_NOTHING: [(u8, &str); 4] = [(0, "Balanced"), (1, "Voice"), (2, "More Treble"), (3, "More Bass")];
+pub const EQ_CMF: [(u8, &str); 6] = [
+    (1, "Rock"),
+    (2, "Electronic"),
+    (3, "Pop"),
+    (4, "Vocals"),
+    (5, "Classical"),
+    (7, "Dirac"),
+];
+
+/// True for CMF models (CMF Buds, CMF Buds 2a, ...), which use the CMF EQ commands.
+pub fn is_cmf(name: &str) -> bool {
+    name.to_lowercase().starts_with("cmf")
+}
+
+pub fn eq_presets(cmf: bool) -> &'static [(u8, &'static str)] {
+    if cmf {
+        &EQ_CMF
+    } else {
+        &EQ_NOTHING
+    }
+}
+
+/// Preset label for a wire code. Custom (needs the 53 byte band payload) is
+/// readable but skipped by the quick cycle.
+pub fn eq_label(cmf: bool, code: u8) -> String {
+    if let Some((_, name)) = eq_presets(cmf).iter().find(|(c, _)| *c == code) {
+        return (*name).to_string();
+    }
+    let custom = if cmf { 6 } else { 5 };
+    if code == custom {
+        "Custom".to_string()
+    } else {
+        format!("Preset {code}")
+    }
+}
+
+/// Next preset in the quick cycle, skipping Custom.
+pub fn next_eq_code(cmf: bool, current: Option<u8>) -> u8 {
+    let table = eq_presets(cmf);
+    match current.and_then(|c| table.iter().position(|(code, _)| *code == c)) {
+        Some(i) => table[(i + 1) % table.len()].0,
+        None => table[0].0,
     }
 }
 
@@ -211,6 +332,51 @@ pub fn parse_firmware(payload: &[u8]) -> String {
     String::from_utf8_lossy(text).into_owned()
 }
 
+/// Stored ANC strength from the ANC report (group `0x02`).
+pub fn parse_anc_level(payload: &[u8]) -> Option<AncLevel> {
+    if payload.len() >= 3 && payload.len() % 3 == 0 {
+        for group in payload.chunks_exact(3) {
+            if group[0] == 0x02 {
+                return AncLevel::from_code(group[1]);
+            }
+        }
+    }
+    None
+}
+
+/// Bass report: `[enabled, wire level]`. Five-level models send `level * 2`.
+pub fn parse_bass(payload: &[u8]) -> Option<(bool, u8)> {
+    let enabled = *payload.first()? != 0;
+    let wire = *payload.get(1)?;
+    let level = if wire >= 2 && wire % 2 == 0 {
+        (wire / 2).min(BASS_LEVELS)
+    } else {
+        wire.clamp(1, BASS_LEVELS)
+    };
+    Some((enabled, level))
+}
+
+/// `0xF051` payload: `[enabled, level * 2]`.
+pub fn set_bass_payload(enabled: bool, level: u8) -> [u8; 2] {
+    [enabled as u8, level.clamp(1, BASS_LEVELS) * 2]
+}
+
+/// Simple flag replies (low lag `1 = on, 2 = off`, dual connection `1 = on`).
+pub fn parse_flag(payload: &[u8]) -> Option<bool> {
+    payload.first().map(|&byte| byte == 1)
+}
+
+/// `0xF040` payload: `[1, 0]` = Low Lag on, `[2, 0]` = off.
+pub fn set_low_lag_payload(on: bool) -> [u8; 2] {
+    [if on { 1 } else { 2 }, 0]
+}
+
+/// `0xC00E` reply: the in-ear setting is the third payload byte (frame byte 10).
+pub fn parse_in_ear(payload: &[u8]) -> Option<bool> {
+    let byte = payload.get(2).or_else(|| payload.first())?;
+    Some(*byte != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,6 +407,21 @@ mod tests {
         assert_eq!(parse_mode(&payload), Some(Mode::Transparency));
         assert_eq!(Mode::Anc.code(), 0x01);
         assert_eq!(Mode::Off.code(), 0x05);
+    }
+
+    #[test]
+    fn parses_bass_low_lag_and_eq() {
+        assert_eq!(parse_bass(&[1, 0x0A]), Some((true, 5)));
+        assert_eq!(parse_bass(&[0, 0x02]), Some((false, 1)));
+        assert_eq!(set_bass_payload(true, 3), [1, 6]);
+        assert_eq!(parse_flag(&[2]), Some(false));
+        assert_eq!(set_low_lag_payload(true), [1, 0]);
+        assert_eq!(parse_in_ear(&[0, 0, 1]), Some(true));
+        assert_eq!(next_eq_code(true, Some(1)), 2);
+        assert_eq!(next_eq_code(true, Some(7)), 1);
+        assert_eq!(next_eq_code(false, Some(3)), 0);
+        assert_eq!(eq_label(true, 3), "Pop");
+        assert_eq!(parse_anc_level(&[0x02, 0x02, 0x01, 0x01, 0x07, 0x00]), Some(AncLevel::Mid));
     }
 
     #[test]
