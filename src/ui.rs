@@ -258,17 +258,18 @@ fn glass_fill(painter: &egui::Painter, rect: Rect, radius: f32, fill: Color32, b
 
 fn setup_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    // Dot-matrix display font (Silkscreen, SIL Open Font License, see assets/fonts/OFL.txt).
+    // Nothing-inspired dot-matrix display font (NDot 55, from the Nothing brand
+    // typeface). Used only for the device title, status header and battery %.
     fonts.font_data.insert(
         "dot".to_string(),
         Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/fonts/Silkscreen-Regular.ttf"
+            "../assets/fonts/Ndot-55.otf"
         ))),
     );
     fonts.font_data.insert(
         "dot_bold".to_string(),
         Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/fonts/Silkscreen-Bold.ttf"
+            "../assets/fonts/Ndot-55.otf"
         ))),
     );
     fonts.families.insert(fam("dot"), vec!["dot".to_string()]);
