@@ -114,7 +114,7 @@ buds-widget-for-nothing/
 - **Unofficial.** Not affiliated with, or endorsed by, Nothing Technology Limited or Apple Inc. "Nothing", "CMF", "Nothing X" and "AirPods" belong to their owners.
 - Nothing does not publish the protocol. A firmware update could change a command and break the noise mode buttons.
 - The popup appears when the buds connect to Windows. It cannot see the case opening itself; it reacts to the Bluetooth connection.
-- The dot-matrix title and battery percentages use the Nothing NDot 55 typeface. The tray and app icon is a minimalist two-bud glyph.
+- The dot-matrix title and battery percentages use the Nothing NDot 55 typeface. The tray and app icon is the CMF Buds 2a squircle logo.
 - Windows may reconnect the buds a few seconds after you open the case. The popup shows on that connection.
 - No admin rights, no drivers, no background service. Close it from the tray menu with **Quit**.
 - A Desktop shortcut (`.lnk`) is created on first run; launching it while the widget runs focuses the existing instance instead of starting a duplicate.
