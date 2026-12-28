@@ -100,6 +100,9 @@ pub fn place_flyout(x: f32, y: f32, w: f32, h: f32, ppp: f32) -> bool {
     const SWP_SHOWWINDOW: u32 = 0x0040;
     const SWP_NOACTIVATE: u32 = 0x0010;
     unsafe {
+        // SetWindowPos with SWP_SHOWWINDOW is not always enough to reveal a
+        // window that was created hidden, so show it explicitly first.
+        ShowWindow(hwnd, 4); // SW_SHOWNOACTIVATE
         SetWindowPos(
             hwnd,
             HWND_TOPMOST as *mut c_void,
