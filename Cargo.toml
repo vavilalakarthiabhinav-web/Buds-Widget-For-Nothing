@@ -1,6 +1,6 @@
 [package]
 name = "buds-widget-for-nothing"
-version = "0.3.0"
+version = "1.0.0"
 edition = "2021"
 description = "AirPods-style animated widget for Nothing / CMF earbuds on Windows"
 license = "MIT"

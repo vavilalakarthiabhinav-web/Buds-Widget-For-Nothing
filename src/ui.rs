@@ -831,7 +831,7 @@ impl BudsApp {
             painter.text(
                 xf.pt(WIN_W / 2.0, footer_y),
                 Align2::CENTER_CENTER,
-                "Buds Widget for Nothing · v0.3.0",
+                "Buds Widget for Nothing · v1.0.0",
                 FontId::new(xf.r(10.0), fam("sans")),
                 fade(C_MUTED, alpha * 0.8),
             );
