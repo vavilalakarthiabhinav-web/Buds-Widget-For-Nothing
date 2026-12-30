@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "buds-widget-for-nothing"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "eframe",
  "image",

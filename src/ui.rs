@@ -831,7 +831,7 @@ impl BudsApp {
             painter.text(
                 xf.pt(WIN_W / 2.0, footer_y),
                 Align2::CENTER_CENTER,
-                "Buds Widget for Nothing · v1.0.0",
+                "Buds Widget for Nothing · v1.0.1",
                 FontId::new(xf.r(10.0), fam("sans")),
                 fade(C_MUTED, alpha * 0.8),
             );
@@ -1882,6 +1882,12 @@ impl eframe::App for BudsApp {
                 self.view_scale = 0.95;
                 self.view_dy = 18.0;
                 self.view_alpha = 0.0;
+                // eframe shows the window after its first frame even when the
+                // app is idle. Keep the window hidden while there is no flyout,
+                // so no empty transparent window is left on the desktop.
+                if win::flyout_is_visible() {
+                    win::hide_flyout();
+                }
             }
             Phase::Opening(started) => {
                 let t = ((now.duration_since(started).as_secs_f32()) / OPEN_TIME).clamp(0.0, 1.0);

@@ -116,6 +116,16 @@ pub fn place_flyout(x: f32, y: f32, w: f32, h: f32, ppp: f32) -> bool {
     true
 }
 
+/// True when the flyout window is on screen.
+pub fn flyout_is_visible() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn IsWindowVisible(hwnd: *mut c_void) -> i32;
+    }
+    let hwnd = flyout_hwnd();
+    !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 }
+}
+
 /// Hide the flyout window.
 pub fn hide_flyout() {
     let hwnd = flyout_hwnd();
